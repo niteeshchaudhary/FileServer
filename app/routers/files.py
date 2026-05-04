@@ -32,7 +32,7 @@ def get_upload_url(
     bucket = check_bucket_access(bucket_id, auth_info, db)
     
     storage_key = f"{uuid.uuid4()}-{filename}"
-    upload_url = storage.storage_service.get_upload_url(storage_key, mime_type)
+    upload_url = storage.storage_service.get_upload_url(bucket.s3_name, storage_key, mime_type)
     
     return {
         "upload_url": upload_url,
@@ -59,7 +59,7 @@ def get_download_url(
         # Default for public could be longer, e.g., 7 days (max for S3 presigned usually)
         expires_in = 604800 
     
-    download_url = storage.storage_service.get_download_url(file_meta.storage_key, expires_in=expires_in)
+    download_url = storage.storage_service.get_download_url(bucket.s3_name, file_meta.storage_key, expires_in=expires_in)
     return {
         "download_url": download_url,
         "filename": file_meta.filename
@@ -219,7 +219,7 @@ def restore_file(
 
 @router.get("/trash", response_model=List[schemas.File])
 def list_trash(
-    bucket_id: Optional[UUID] = None,
+    bucket_id: Optional[UUID] = Query(None),
     db: Session = Depends(get_db),
     auth_info: dict = Depends(PermissionChecker("read"))
 ):
@@ -234,7 +234,7 @@ def list_trash(
     
     files = query.all()
     for f in files:
-        f.bucket_name = f.bucket.name
+        f.bucket_name = f.bucket.name if f.bucket else "Unknown"
     return files
 
 @router.get("/zip")
@@ -265,7 +265,7 @@ def download_zip(
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
             for f in files:
                 try:
-                    obj = storage.storage_service.get_object(f.storage_key)
+                    obj = storage.storage_service.get_object(f.bucket.s3_name, f.storage_key)
                     zf.writestr(f.filename, obj['Body'].read())
                 except Exception as e:
                     print(f"Error adding {f.filename} to zip: {e}")
@@ -310,7 +310,7 @@ def delete_file_permanent(
     for f in files_to_delete:
         try:
             if f.mime_type != "application/x-directory":
-                storage.storage_service.delete_object(f.storage_key)
+                storage.storage_service.delete_object(f.bucket.s3_name, f.storage_key)
         except Exception as e:
             print(f"S3 deletion failed for {f.storage_key}: {e}")
         db.delete(f)
@@ -340,7 +340,7 @@ def clear_trash(
     for f in trash_files:
         try:
             if f.mime_type != "application/x-directory":
-                storage.storage_service.delete_object(f.storage_key)
+                storage.storage_service.delete_object(f.bucket.s3_name, f.storage_key)
             db.delete(f)
             count += 1
             if auth_info["user"].email_notifications:

@@ -19,6 +19,10 @@ from sqlalchemy import text
 with engine.connect() as conn:
     try:
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_notifications BOOLEAN DEFAULT FALSE;"))
+        conn.execute(text("ALTER TABLE buckets ADD COLUMN IF NOT EXISTS s3_name VARCHAR;"))
+        conn.execute(text("ALTER TABLE buckets ADD COLUMN IF NOT EXISTS is_versioned BOOLEAN DEFAULT FALSE;"))
+        # Also fix the unique constraint on name if it exists (optional but good)
+        conn.execute(text("ALTER TABLE buckets DROP CONSTRAINT IF EXISTS buckets_name_key;"))
         conn.commit()
     except Exception as e:
         print(f"Migration error: {e}")

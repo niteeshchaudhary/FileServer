@@ -1,13 +1,13 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Database, Globe, Lock, Loader2, Trash2 } from 'lucide-react';
+import { Plus, Database, Globe, Lock, Loader2, Trash2, Layers } from 'lucide-react';
 import api from '../api';
 
 export default function Buckets() {
   const [buckets, setBuckets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [newBucket, setNewBucket] = useState({ name: '', description: '', is_public: false });
+  const [newBucket, setNewBucket] = useState({ name: '', description: '', is_public: false, is_versioned: false });
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
@@ -36,6 +36,7 @@ export default function Buckets() {
       name: newBucket.name,
       description: newBucket.description,
       is_public: newBucket.is_public,
+      is_versioned: newBucket.is_versioned,
       created_at: new Date().toISOString(),
       status: 'provisioning'
     };
@@ -45,7 +46,7 @@ export default function Buckets() {
 
     try {
       await api.post('/buckets/', newBucket);
-      setNewBucket({ name: '', description: '', is_public: false });
+      setNewBucket({ name: '', description: '', is_public: false, is_versioned: false });
       fetchBuckets();
     } catch (err) {
       alert(err.response?.data?.detail || 'Failed to create bucket');
@@ -95,17 +96,24 @@ export default function Buckets() {
                 <div className={`p-2 rounded-lg transition-colors ${isProvisioning ? 'bg-gray-100 text-gray-400' : 'bg-primary-50 text-primary-600 group-hover:bg-primary-100 group-hover:text-primary-700'}`}>
                   {isProvisioning ? <Loader2 className="h-6 w-6 animate-spin" /> : <Database className="h-6 w-6" />}
                 </div>
-                {isProvisioning ? (
-                  <span className="text-xs font-medium text-gray-500 animate-pulse">Provisioning...</span>
-                ) : bucket.is_public ? (
-                  <span className="flex items-center text-xs font-medium text-green-700 bg-green-50 px-2.5 py-0.5 rounded-full">
-                    <Globe className="h-3 w-3 mr-1" /> Public
-                  </span>
-                ) : (
-                  <span className="flex items-center text-xs font-medium text-gray-600 bg-gray-100 px-2.5 py-0.5 rounded-full">
-                    <Lock className="h-3 w-3 mr-1" /> Private
-                  </span>
-                )}
+                <div className="flex space-x-2">
+                  {!isProvisioning && bucket.is_versioned && (
+                    <span className="flex items-center text-xs font-medium text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full" title="Versioning Enabled">
+                      <Layers className="h-3 w-3 mr-1" /> v
+                    </span>
+                  )}
+                  {isProvisioning ? (
+                    <span className="text-xs font-medium text-gray-500 animate-pulse">Provisioning...</span>
+                  ) : bucket.is_public ? (
+                    <span className="flex items-center text-xs font-medium text-green-700 bg-green-50 px-2.5 py-0.5 rounded-full">
+                      <Globe className="h-3 w-3 mr-1" /> Public
+                    </span>
+                  ) : (
+                    <span className="flex items-center text-xs font-medium text-gray-600 bg-gray-100 px-2.5 py-0.5 rounded-full">
+                      <Lock className="h-3 w-3 mr-1" /> Private
+                    </span>
+                  )}
+                </div>
               </div>
               <h3 className="text-lg font-semibold text-gray-900 mb-1 pr-8">{bucket.name}</h3>
               {!isProvisioning && <h6 className="text-[10px] text-gray-400 mb-2 font-mono">{bucket.id}</h6>}
@@ -180,17 +188,31 @@ export default function Buckets() {
                         rows="3"
                       />
                     </div>
-                    <div className="flex items-center">
-                      <input
-                        id="is_public"
-                        type="checkbox"
-                        checked={newBucket.is_public}
-                        onChange={e => setNewBucket({...newBucket, is_public: e.target.checked})}
-                        className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
-                      />
-                      <label htmlFor="is_public" className="ml-2 block text-sm text-gray-900">
-                        Public Access (Anyone with link can read)
-                      </label>
+                    <div className="space-y-3 pt-2">
+                      <div className="flex items-center">
+                        <input
+                          id="is_public"
+                          type="checkbox"
+                          checked={newBucket.is_public}
+                          onChange={e => setNewBucket({...newBucket, is_public: e.target.checked})}
+                          className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
+                        />
+                        <label htmlFor="is_public" className="ml-2 block text-sm text-gray-900">
+                          Public Access (Anyone with link can read)
+                        </label>
+                      </div>
+                      <div className="flex items-center">
+                        <input
+                          id="is_versioned"
+                          type="checkbox"
+                          checked={newBucket.is_versioned}
+                          onChange={e => setNewBucket({...newBucket, is_versioned: e.target.checked})}
+                          className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-300 rounded"
+                        />
+                        <label htmlFor="is_versioned" className="ml-2 block text-sm text-gray-900">
+                          Enable Versioning (Keep multiple versions of files)
+                        </label>
+                      </div>
                     </div>
                   </div>
                 </div>

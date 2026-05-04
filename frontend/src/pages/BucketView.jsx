@@ -115,6 +115,44 @@ export default function BucketView() {
     }
   };
 
+  const handleDownloadZip = async (type) => {
+    const params = { bucket_id: id };
+    if (type === 'selected') params.file_ids = Array.from(selectedFiles);
+    if (type === 'folder') params.path = currentPath;
+    
+    const res = await api.get('/files/zip', { params, responseType: 'blob' });
+    const url = window.URL.createObjectURL(new Blob([res.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `download_${id.substring(0,8)}.zip`);
+    document.body.appendChild(link);
+    link.click();
+  };
+
+  const handleDelete = async (fileId) => {
+    if (!confirm('Move this item to trash?')) return;
+    try {
+      await api.delete(`/files/${fileId}`);
+      setFiles(files.filter(f => f.id !== fileId));
+    } catch (err) {
+      console.error(err);
+      alert('Failed to move to trash');
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedFiles.size === 0) return;
+    if (!confirm(`Move ${selectedFiles.size} items to trash?`)) return;
+    try {
+      await Promise.all(Array.from(selectedFiles).map(fid => api.delete(`/files/${fid}`)));
+      setFiles(files.filter(f => !selectedFiles.has(f.id)));
+      setSelectedFiles(new Set());
+    } catch (err) {
+      console.error(err);
+      alert('Failed to complete bulk deletion');
+    }
+  };
+
   const handleCreateFolder = async () => {
     const name = prompt('Enter folder name:');
     if (!name) return;
@@ -129,38 +167,6 @@ export default function BucketView() {
     } catch (err) {
       alert('Failed to create folder');
     }
-  };
-
-  const handleDelete = async () => {
-    if (!confirm('Move selected files to trash?')) return;
-    
-    try {
-      await Promise.all(
-        Array.from(selectedFiles).map(fileId => 
-          api.delete(`/files/${fileId}`)
-        )
-      );
-      setSelectedFiles(new Set());
-      fetchFiles();
-    } catch (err) {
-      alert('Delete failed');
-    }
-  };
-
-  const handleDownloadZip = (type) => {
-    const token = localStorage.getItem('token');
-    const baseUrl = window.location.origin.replace('3000', '8000'); // Assuming dev
-    
-    let url = `${baseUrl}/files/zip?bucket_id=${id}&token=${token}`;
-    
-    if (type === 'selected') {
-      const idsQuery = Array.from(selectedFiles).map(fid => `file_ids=${fid}`).join('&');
-      url += `&${idsQuery}`;
-    } else if (type === 'folder') {
-      url += `&path=${currentPath}`;
-    }
-    
-    window.open(url, '_blank');
   };
 
   const handleShare = async (file) => {
@@ -343,12 +349,12 @@ export default function BucketView() {
           </div>
           
           <button 
-            onClick={handleDelete}
+            onClick={handleBulkDelete}
             disabled={selectedFiles.size === 0}
             className="flex items-center px-3 py-2 border border-red-300 text-red-700 rounded bg-white hover:bg-red-50 text-sm font-medium shadow-sm disabled:opacity-50"
           >
             <Trash2 className="h-4 w-4 mr-2" />
-            Delete
+            Delete Selected
           </button>
         </div>
       </div>
@@ -461,7 +467,23 @@ export default function BucketView() {
                         >
                           <Download className="h-4 w-4" />
                         </button>
+                        <button 
+                          onClick={() => handleDelete(file.id)}
+                          className="text-gray-400 hover:text-red-600"
+                          title="Move to Trash"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
                       </div>
+                    )}
+                    {file.mime_type === 'application/x-directory' && (
+                       <button 
+                        onClick={() => handleDelete(file.id)}
+                        className="text-gray-400 hover:text-red-600 ml-auto"
+                        title="Move to Trash"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     )}
                   </td>
                 </tr>

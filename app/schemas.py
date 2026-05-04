@@ -33,6 +33,7 @@ class BucketBase(BaseModel):
     name: str
     description: Optional[str] = None
     is_public: bool = False
+    is_versioned: bool = False
 
 class BucketCreate(BucketBase):
     pass
