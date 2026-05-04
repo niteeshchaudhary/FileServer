@@ -9,9 +9,17 @@ class UserBase(BaseModel):
 class UserCreate(UserBase):
     password: str
 
+class ChangePassword(BaseModel):
+    current_password: str
+    new_password: str
+
+class UserUpdate(BaseModel):
+    email_notifications: Optional[bool] = None
+
 class User(UserBase):
     id: UUID
     is_active: bool
+    email_notifications: bool
     created_at: datetime
 
     class Config:
@@ -49,6 +57,7 @@ class FileCreate(FileBase):
 class File(FileBase):
     id: UUID
     bucket_id: UUID
+    bucket_name: Optional[str] = None
     storage_key: str
     is_deleted: bool
     deleted_at: Optional[datetime]

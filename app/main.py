@@ -14,6 +14,15 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # Create database tables
 models.Base.metadata.create_all(bind=engine)
 
+# Manual migration for new columns
+from sqlalchemy import text
+with engine.connect() as conn:
+    try:
+        conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_notifications BOOLEAN DEFAULT FALSE;"))
+        conn.commit()
+    except Exception as e:
+        print(f"Migration error: {e}")
+
 app.include_router(auth.router)
 app.include_router(api_keys.router)
 app.include_router(buckets.router)

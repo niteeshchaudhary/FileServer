@@ -55,3 +55,29 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 @router.get("/me", response_model=schemas.User)
 def get_me(current_user: models.User = Depends(get_current_user)):
     return current_user
+
+@router.patch("/me", response_model=schemas.User)
+def patch_me(
+    user_update: schemas.UserUpdate,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    if user_update.email_notifications is not None:
+        current_user.email_notifications = user_update.email_notifications
+    
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+@router.post("/change-password")
+def change_password(
+    data: schemas.ChangePassword,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    if not auth.verify_password(data.current_password, current_user.password):
+        raise HTTPException(status_code=400, detail="Incorrect current password")
+    
+    current_user.password = auth.get_password_hash(data.new_password)
+    db.commit()
+    return {"message": "Password updated successfully"}

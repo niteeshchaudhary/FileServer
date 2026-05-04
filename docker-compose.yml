@@ -12,6 +12,11 @@ services:
       - STORAGE_ENDPOINT=minio
       - STORAGE_EXTERNAL_ENDPOINT=localhost
       - REDIS_HOST=redis
+      - SMTP_SERVER=${SMTP_SERVER:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USERNAME=${SMTP_USERNAME}
+      - SMTP_PASSWORD=${SMTP_PASSWORD}
+      - EMAIL_FROM=${EMAIL_FROM:-FileServer Support <noreply@fileserver.com>}
     env_file:
       - .env
     depends_on:
@@ -41,6 +46,11 @@ services:
       - .:/app
     environment:
       - REDIS_HOST=redis
+      - SMTP_SERVER=${SMTP_SERVER:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USERNAME=${SMTP_USERNAME}
+      - SMTP_PASSWORD=${SMTP_PASSWORD}
+      - EMAIL_FROM=${EMAIL_FROM:-FileServer Support <noreply@fileserver.com>}
     depends_on:
       - redis
       - api

@@ -12,6 +12,7 @@ export default function BucketView() {
   const [uploading, setUploading] = useState(false);
   const [currentPath, setCurrentPath] = useState('/');
   const [pathInput, setPathInput] = useState('/');
+  const [bucket, setBucket] = useState(null);
   const fileInputRef = useRef(null);
   const folderInputRef = useRef(null);
 
@@ -29,6 +30,7 @@ export default function BucketView() {
 
   useEffect(() => {
     fetchFiles();
+    api.get(`/buckets/${id}`).then(res => setBucket(res.data)).catch(e => console.error(e));
   }, [id, currentPath]);
 
   const handleSelectAll = (e) => {
@@ -159,6 +161,30 @@ export default function BucketView() {
     }
     
     window.open(url, '_blank');
+  };
+
+  const handleShare = async (file) => {
+    let expires = 3600;
+    if (bucket && !bucket.is_public) {
+      const hours = prompt('Enter share link validity in hours (1-168):', '1');
+      if (hours === null) return;
+      const h = parseInt(hours);
+      if (isNaN(h) || h <= 0) {
+        alert('Invalid duration');
+        return;
+      }
+      expires = h * 3600;
+    }
+    
+    try {
+      const res = await api.get('/files/download-url', { 
+        params: { file_id: file.id, expires_in: expires } 
+      });
+      await navigator.clipboard.writeText(res.data.download_url);
+      alert('Share link copied to clipboard!');
+    } catch (err) {
+      alert('Failed to generate share link');
+    }
   };
 
   const formatSize = (bytes) => {
@@ -417,16 +443,25 @@ export default function BucketView() {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                     {file.mime_type !== 'application/x-directory' && (
-                      <button 
-                        onClick={async () => {
-                          const res = await api.get('/files/download-url', { params: { file_id: file.id } });
-                          window.open(res.data.download_url, '_blank');
-                        }}
-                        className="text-primary-600 hover:text-primary-900 mr-4"
-                        title="Download/Preview"
-                      >
-                        <Download className="h-4 w-4" />
-                      </button>
+                      <div className="flex items-center justify-end space-x-2">
+                        <button 
+                          onClick={() => handleShare(file)}
+                          className="text-gray-400 hover:text-primary-600"
+                          title="Share Link"
+                        >
+                          <LinkIcon className="h-4 w-4" />
+                        </button>
+                        <button 
+                          onClick={async () => {
+                            const res = await api.get('/files/download-url', { params: { file_id: file.id } });
+                            window.open(res.data.download_url, '_blank');
+                          }}
+                          className="text-primary-600 hover:text-primary-900"
+                          title="Download/Preview"
+                        >
+                          <Download className="h-4 w-4" />
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>

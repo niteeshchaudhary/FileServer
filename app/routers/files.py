@@ -12,6 +12,7 @@ from rq import Queue
 from ..config import settings
 import zipfile
 import io
+from ..email_service import send_deletion_email
 
 # Redis connection for RQ
 redis_conn = redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT)
@@ -41,6 +42,7 @@ def get_upload_url(
 @router.get("/download-url")
 def get_download_url(
     file_id: UUID,
+    expires_in: int = 3600,
     db: Session = Depends(get_db),
     auth_info: dict = Depends(PermissionChecker("read"))
 ):
@@ -49,9 +51,15 @@ def get_download_url(
         raise HTTPException(status_code=404, detail="File not found")
     
     # Verify bucket access
-    check_bucket_access(file_meta.bucket_id, auth_info, db)
+    bucket = check_bucket_access(file_meta.bucket_id, auth_info, db)
     
-    download_url = storage.storage_service.get_download_url(file_meta.storage_key)
+    # If bucket is public, we can potentially provide a much longer expiry or a direct URL
+    # For simplicity and security (since all files share one S3 bucket), we'll just allow the requested expires_in
+    if bucket.is_public and expires_in == 3600:
+        # Default for public could be longer, e.g., 7 days (max for S3 presigned usually)
+        expires_in = 604800 
+    
+    download_url = storage.storage_service.get_download_url(file_meta.storage_key, expires_in=expires_in)
     return {
         "download_url": download_url,
         "filename": file_meta.filename
@@ -165,8 +173,20 @@ def delete_file_metadata(
     
     file_meta.is_deleted = True
     file_meta.deleted_at = datetime.utcnow()
+    
+    # Recursive delete for folders
+    if file_meta.mime_type == "application/x-directory":
+        folder_path = f"{file_meta.path}{file_meta.filename}/"
+        db.query(models.File).filter(
+            models.File.bucket_id == file_meta.bucket_id,
+            models.File.path.startswith(folder_path)
+        ).update({
+            "is_deleted": True,
+            "deleted_at": datetime.utcnow()
+        }, synchronize_session=False)
+        
     db.commit()
-    return {"message": "File moved to trash"}
+    return {"message": "File and its contents moved to trash"}
 
 @router.post("/{file_id}/restore")
 def restore_file(
@@ -182,20 +202,40 @@ def restore_file(
     
     file_meta.is_deleted = False
     file_meta.deleted_at = None
+    
+    # Recursive restore for folders
+    if file_meta.mime_type == "application/x-directory":
+        folder_path = f"{file_meta.path}{file_meta.filename}/"
+        db.query(models.File).filter(
+            models.File.bucket_id == file_meta.bucket_id,
+            models.File.path.startswith(folder_path)
+        ).update({
+            "is_deleted": False,
+            "deleted_at": None
+        }, synchronize_session=False)
+        
     db.commit()
-    return {"message": "File restored"}
+    return {"message": "File and its contents restored"}
 
 @router.get("/trash", response_model=List[schemas.File])
 def list_trash(
-    bucket_id: UUID,
+    bucket_id: Optional[UUID] = None,
     db: Session = Depends(get_db),
     auth_info: dict = Depends(PermissionChecker("read"))
 ):
-    check_bucket_access(bucket_id, auth_info, db)
-    return db.query(models.File).filter(
-        models.File.bucket_id == bucket_id,
+    query = db.query(models.File).filter(
+        models.File.user_id == auth_info["user"].id,
         models.File.is_deleted == True
-    ).all()
+    )
+    
+    if bucket_id:
+        check_bucket_access(bucket_id, auth_info, db)
+        query = query.filter(models.File.bucket_id == bucket_id)
+    
+    files = query.all()
+    for f in files:
+        f.bucket_name = f.bucket.name
+    return files
 
 @router.get("/zip")
 def download_zip(
@@ -244,3 +284,69 @@ def download_zip(
         media_type="application/x-zip-compressed",
         headers={"Content-Disposition": f"attachment; filename={filename}"}
     )
+
+@router.delete("/{file_id}/permanent")
+def delete_file_permanent(
+    file_id: UUID,
+    db: Session = Depends(get_db),
+    auth_info: dict = Depends(PermissionChecker("delete"))
+):
+    file_meta = db.query(models.File).filter(models.File.id == file_id, models.File.user_id == auth_info["user"].id).first()
+    if not file_meta:
+        raise HTTPException(status_code=404, detail="File not found")
+    
+    check_bucket_access(file_meta.bucket_id, auth_info, db)
+    
+    # Recursive permanent delete for folders
+    files_to_delete = [file_meta]
+    if file_meta.mime_type == "application/x-directory":
+        folder_path = f"{file_meta.path}{file_meta.filename}/"
+        children = db.query(models.File).filter(
+            models.File.bucket_id == file_meta.bucket_id,
+            models.File.path.startswith(folder_path)
+        ).all()
+        files_to_delete.extend(children)
+    
+    for f in files_to_delete:
+        try:
+            if f.mime_type != "application/x-directory":
+                storage.storage_service.delete_object(f.storage_key)
+        except Exception as e:
+            print(f"S3 deletion failed for {f.storage_key}: {e}")
+        db.delete(f)
+        
+    db.commit()
+
+    if auth_info["user"].email_notifications:
+        send_deletion_email(auth_info["user"].email, file_meta.filename)
+
+    return {"message": "File and its contents permanently deleted"}
+
+@router.post("/trash/clear")
+def clear_trash(
+    bucket_id: UUID = Body(..., embed=True),
+    db: Session = Depends(get_db),
+    auth_info: dict = Depends(PermissionChecker("delete"))
+):
+    check_bucket_access(bucket_id, auth_info, db)
+    
+    trash_files = db.query(models.File).filter(
+        models.File.bucket_id == bucket_id,
+        models.File.is_deleted == True,
+        models.File.user_id == auth_info["user"].id
+    ).all()
+    
+    count = 0
+    for f in trash_files:
+        try:
+            if f.mime_type != "application/x-directory":
+                storage.storage_service.delete_object(f.storage_key)
+            db.delete(f)
+            count += 1
+            if auth_info["user"].email_notifications:
+                send_deletion_email(auth_info["user"].email, f.filename)
+        except Exception as e:
+            print(f"S3 deletion failed for {f.storage_key}: {e}")
+    
+    db.commit()
+    return {"message": f"Deleted {count} files from trash"}

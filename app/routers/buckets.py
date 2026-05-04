@@ -26,6 +26,15 @@ def create_bucket(
     db.add(new_bucket)
     db.commit()
     db.refresh(new_bucket)
+    
+    # Invalidate cache
+    try:
+        keys = redis_cache.keys(f"buckets:{current_user.id}:*")
+        if keys:
+            redis_cache.delete(*keys)
+    except:
+        pass
+
     return new_bucket
 
 from .deps import redis_cache, json
@@ -71,4 +80,13 @@ def delete_bucket(
         raise HTTPException(status_code=404, detail="Bucket not found")
     db.delete(bucket)
     db.commit()
+
+    # Invalidate cache
+    try:
+        keys = redis_cache.keys(f"buckets:{current_user.id}:*")
+        if keys:
+            redis_cache.delete(*keys)
+    except:
+        pass
+
     return {"message": "Bucket deleted"}

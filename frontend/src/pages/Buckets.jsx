@@ -28,13 +28,29 @@ export default function Buckets() {
   const handleCreate = async (e) => {
     e.preventDefault();
     setCreating(true);
+    
+    // Optimistic update - create a temp id and add to list
+    const tempId = 'temp-' + Date.now();
+    const provisioningBucket = {
+      id: tempId,
+      name: newBucket.name,
+      description: newBucket.description,
+      is_public: newBucket.is_public,
+      created_at: new Date().toISOString(),
+      status: 'provisioning'
+    };
+    
+    setBuckets(prev => [provisioningBucket, ...prev]);
+    setIsModalOpen(false);
+
     try {
       await api.post('/buckets/', newBucket);
-      setIsModalOpen(false);
       setNewBucket({ name: '', description: '', is_public: false });
       fetchBuckets();
     } catch (err) {
       alert(err.response?.data?.detail || 'Failed to create bucket');
+      // Remove the failed provisioning bucket
+      setBuckets(prev => prev.filter(b => b.id !== tempId));
     } finally {
       setCreating(false);
     }
@@ -70,40 +86,59 @@ export default function Buckets() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {buckets.map((bucket) => (
-          <Link 
-            key={bucket.id} 
-            to={`/buckets/${bucket.id}`}
-            className="bg-white rounded-lg border border-gray-200 shadow-sm hover:shadow-md hover:border-primary-300 transition-all p-6 block group relative"
-          >
-            <div className="flex items-center justify-between mb-4">
-              <div className="p-2 bg-primary-50 text-primary-600 rounded-lg group-hover:bg-primary-100 group-hover:text-primary-700 transition-colors">
-                <Database className="h-6 w-6" />
+        {buckets.map((bucket) => {
+          const isProvisioning = bucket.status === 'provisioning';
+          
+          const CardContent = (
+            <>
+              <div className="flex items-center justify-between mb-4">
+                <div className={`p-2 rounded-lg transition-colors ${isProvisioning ? 'bg-gray-100 text-gray-400' : 'bg-primary-50 text-primary-600 group-hover:bg-primary-100 group-hover:text-primary-700'}`}>
+                  {isProvisioning ? <Loader2 className="h-6 w-6 animate-spin" /> : <Database className="h-6 w-6" />}
+                </div>
+                {isProvisioning ? (
+                  <span className="text-xs font-medium text-gray-500 animate-pulse">Provisioning...</span>
+                ) : bucket.is_public ? (
+                  <span className="flex items-center text-xs font-medium text-green-700 bg-green-50 px-2.5 py-0.5 rounded-full">
+                    <Globe className="h-3 w-3 mr-1" /> Public
+                  </span>
+                ) : (
+                  <span className="flex items-center text-xs font-medium text-gray-600 bg-gray-100 px-2.5 py-0.5 rounded-full">
+                    <Lock className="h-3 w-3 mr-1" /> Private
+                  </span>
+                )}
               </div>
-              {bucket.is_public ? (
-                <span className="flex items-center text-xs font-medium text-green-700 bg-green-50 px-2.5 py-0.5 rounded-full">
-                  <Globe className="h-3 w-3 mr-1" /> Public
-                </span>
-              ) : (
-                <span className="flex items-center text-xs font-medium text-gray-600 bg-gray-100 px-2.5 py-0.5 rounded-full">
-                  <Lock className="h-3 w-3 mr-1" /> Private
-                </span>
+              <h3 className="text-lg font-semibold text-gray-900 mb-1 pr-8">{bucket.name}</h3>
+              {!isProvisioning && <h6 className="text-[10px] text-gray-400 mb-2 font-mono">{bucket.id}</h6>}
+              <p className="text-sm text-gray-500 line-clamp-2 h-10">{bucket.description || 'No description provided'}</p>
+              <div className="mt-4 pt-4 border-t border-gray-100 text-xs text-gray-400 flex justify-between items-center">
+                <span>{isProvisioning ? 'Just now' : `Created ${new Date(bucket.created_at).toLocaleDateString()}`}</span>
+              </div>
+              {!isProvisioning && (
+                <button 
+                  onClick={(e) => handleDelete(e, bucket.id)}
+                  className="absolute right-4 bottom-4 p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors opacity-0 group-hover:opacity-100"
+                  title="Delete Bucket"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
               )}
+            </>
+          );
+
+          return isProvisioning ? (
+            <div key={bucket.id} className="bg-white rounded-lg border border-gray-200 shadow-sm p-6 relative opacity-70 cursor-not-allowed">
+              {CardContent}
             </div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-1 pr-8">{bucket.name}</h3>
-            <p className="text-sm text-gray-500 line-clamp-2 h-10">{bucket.description || 'No description provided'}</p>
-            <div className="mt-4 pt-4 border-t border-gray-100 text-xs text-gray-400 flex justify-between items-center">
-              <span>Created {new Date(bucket.created_at).toLocaleDateString()}</span>
-            </div>
-            <button 
-              onClick={(e) => handleDelete(e, bucket.id)}
-              className="absolute right-4 bottom-4 p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-full transition-colors opacity-0 group-hover:opacity-100"
-              title="Delete Bucket"
+          ) : (
+            <Link 
+              key={bucket.id} 
+              to={`/buckets/${bucket.id}`}
+              className="bg-white rounded-lg border border-gray-200 shadow-sm hover:shadow-md hover:border-primary-300 transition-all p-6 block group relative"
             >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </Link>
-        ))}
+              {CardContent}
+            </Link>
+          );
+        })}
       </div>
 
       {buckets.length === 0 && (
@@ -120,7 +155,7 @@ export default function Buckets() {
             <div className="fixed inset-0 transition-opacity" aria-hidden="true">
               <div className="absolute inset-0 bg-gray-500 opacity-75" onClick={() => setIsModalOpen(false)}></div>
             </div>
-            <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+            <div className="absolute z-51 inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
               <form onSubmit={handleCreate}>
                 <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                   <h3 className="text-lg font-medium leading-6 text-gray-900 mb-4">Create New Bucket</h3>

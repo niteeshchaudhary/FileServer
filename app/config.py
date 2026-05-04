@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRATION_MINUTES: int = 60
 
+    # Email (Gmail SMTP)
+    SMTP_SERVER: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = "" # Your Gmail address
+    SMTP_PASSWORD: str = "" # Your Gmail App Password
+    EMAIL_FROM: str = "FileServer Support <noreply@fileserver.com>"
+
     class Config:
         env_file = ".env"
 
