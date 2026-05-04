@@ -1,0 +1,83 @@
+services:
+  api:
+    build: .
+    container_name: file-server-api
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    environment:
+      - DB_HOST=postgres
+      - STORAGE_ENDPOINT=minio
+      - STORAGE_EXTERNAL_ENDPOINT=localhost
+      - REDIS_HOST=redis
+    env_file:
+      - .env
+    depends_on:
+      - postgres
+      - minio
+      - redis
+
+  ui:
+    build: ./frontend
+    container_name: file-server-ui
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "3000:3000"
+    environment:
+      - BASE_URL=http://api:8000
+      - EXTERNAL_BASE_URL=http://localhost:8000
+    depends_on:
+      - api
+
+  worker:
+    build: .
+    container_name: file-server-worker
+    command: python -m app.worker
+    volumes:
+      - .:/app
+    environment:
+      - REDIS_HOST=redis
+    depends_on:
+      - redis
+      - api
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: file-server-db
+    restart: always
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: fileserver
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  minio:
+    image: minio/minio
+    container_name: file-server-storage
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+      MINIO_API_CORS_ALLOW_ORIGIN: "*"
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+
+  redis:
+    image: redis:alpine
+    container_name: file-server-cache
+    ports:
+      - '6379:6379'
+
+volumes:
+  postgres_data:
+  minio_data:
