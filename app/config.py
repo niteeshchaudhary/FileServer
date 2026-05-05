@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     # Storage (MinIO)
     STORAGE_ENDPOINT: str = "localhost"
     STORAGE_EXTERNAL_ENDPOINT: str = "localhost"
+    STORAGE_EXTERNAL_DOWNLOAD_ENDPOINT: str = "localhost"
     STORAGE_PORT: int = 9000
     STORAGE_ACCESS_KEY: str = "minioadmin"
     STORAGE_SECRET_KEY: str = "minioadmin"

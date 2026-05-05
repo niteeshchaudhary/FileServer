@@ -13,7 +13,8 @@ class StorageService:
             config=Config(signature_version='s3v4'),
             region_name='us-east-1'
         )
-        if settings.STORAGE_EXTERNAL_ENDPOINT =="localhost":
+        
+        if settings.STORAGE_EXTERNAL_ENDPOINT =="localhost" or settings.STORAGE_EXTERNAL_ENDPOINT[0] in "1234567890":
             self.s3_external = boto3.client(
                 's3',
                 endpoint_url=f"http://{settings.STORAGE_EXTERNAL_ENDPOINT}:{settings.STORAGE_PORT}",
@@ -22,10 +23,9 @@ class StorageService:
             config=Config(signature_version='s3v4'),
             region_name='us-east-1'
             )
-        elif settings.STORAGE_EXTERNAL_ENDPOINT[0] in "1234567890":
-            self.s3_external = boto3.client(
+            self.s3_external_download = boto3.client(
                 's3',
-                endpoint_url=f"http://{settings.STORAGE_EXTERNAL_ENDPOINT}:{settings.STORAGE_PORT}",
+                endpoint_url=f"http://{settings.STORAGE_EXTERNAL_DOWNLOAD_ENDPOINT}:{settings.STORAGE_PORT}",
                 aws_access_key_id=settings.STORAGE_ACCESS_KEY,
                 aws_secret_access_key=settings.STORAGE_SECRET_KEY,
             config=Config(signature_version='s3v4'),
@@ -40,7 +40,15 @@ class StorageService:
             config=Config(signature_version='s3v4'),
             region_name='us-east-1'
             )
-            
+            self.s3_external_download = boto3.client(
+                's3',
+                endpoint_url=f"http://{settings.STORAGE_EXTERNAL_DOWNLOAD_ENDPOINT}",
+                aws_access_key_id=settings.STORAGE_ACCESS_KEY,
+                aws_secret_access_key=settings.STORAGE_SECRET_KEY,
+            config=Config(signature_version='s3v4'),
+            region_name='us-east-1'
+            )
+        
     def create_bucket(self, bucket_name: str):
         try:
             self.s3.create_bucket(Bucket=bucket_name)
@@ -98,7 +106,7 @@ class StorageService:
         )
 
     def get_download_url(self, bucket_name: str, key: str, expires_in: int = 3600):
-        return self.s3_external.generate_presigned_url(
+        return self.s3_external_download.generate_presigned_url(
             'get_object',
             Params={
                 'Bucket': bucket_name,
