@@ -13,15 +13,34 @@ class StorageService:
             config=Config(signature_version='s3v4'),
             region_name='us-east-1'
         )
-        self.s3_external = boto3.client(
-            's3',
-            endpoint_url=f"http://{settings.STORAGE_EXTERNAL_ENDPOINT}:{settings.STORAGE_PORT}",
-            aws_access_key_id=settings.STORAGE_ACCESS_KEY,
-            aws_secret_access_key=settings.STORAGE_SECRET_KEY,
+        if settings.STORAGE_EXTERNAL_ENDPOINT =="localhost":
+            self.s3_external = boto3.client(
+                's3',
+                endpoint_url=f"http://{settings.STORAGE_EXTERNAL_ENDPOINT}:{settings.STORAGE_PORT}",
+                aws_access_key_id=settings.STORAGE_ACCESS_KEY,
+                aws_secret_access_key=settings.STORAGE_SECRET_KEY,
             config=Config(signature_version='s3v4'),
             region_name='us-east-1'
-        )
-
+            )
+        elif settings.STORAGE_EXTERNAL_ENDPOINT[0] in "1234567890":
+            self.s3_external = boto3.client(
+                's3',
+                endpoint_url=f"http://{settings.STORAGE_EXTERNAL_ENDPOINT}:{settings.STORAGE_PORT}",
+                aws_access_key_id=settings.STORAGE_ACCESS_KEY,
+                aws_secret_access_key=settings.STORAGE_SECRET_KEY,
+            config=Config(signature_version='s3v4'),
+            region_name='us-east-1'
+            )
+        else:
+            self.s3_external = boto3.client(
+                's3',
+                endpoint_url=f"https://{settings.STORAGE_EXTERNAL_ENDPOINT}",
+                aws_access_key_id=settings.STORAGE_ACCESS_KEY,
+                aws_secret_access_key=settings.STORAGE_SECRET_KEY,
+            config=Config(signature_version='s3v4'),
+            region_name='us-east-1'
+            )
+            
     def create_bucket(self, bucket_name: str):
         try:
             self.s3.create_bucket(Bucket=bucket_name)
